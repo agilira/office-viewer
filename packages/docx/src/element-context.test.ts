@@ -189,6 +189,29 @@ describe('DOCX element context', () => {
   });
 
   it.each([
+    ['https://example.com/a', { kind: 'external', url: 'https://example.com/a' }],
+    ['#fine', { kind: 'internal', ref: 'fine' }],
+    [undefined, undefined],
+  ])('says where a click on a picture goes: %s', (hyperlink, want) => {
+    const registry = createPaintResourceRegistry([{
+      kind: 'image', resourceKey: 'image:1', partPath: 'word/media/image1.png', mimeType: 'image/png',
+      intrinsicSize: { widthPt: 100, heightPt: 60 }, ...(hyperlink ? { hyperlink } : {}),
+    }]);
+    expect(collectDocxElementContexts(layoutFor([drawing('image', 0, 'image', 'image:1', 1)]), 0, registry)[0].hyperlink)
+      .toEqual(want);
+  });
+
+  it.each([
+    ['https://example.com/a', { kind: 'external', url: 'https://example.com/a' }],
+    ['#fine', { kind: 'internal', ref: 'fine' }],
+    [undefined, undefined],
+  ])('says where a click on a shape goes: %s', (hyperlink, want) => {
+    const button = { ...drawing('button', 0, 'image', 'image:1', 1), commands: [{ kind: 'fill-rect' as const, fill: '#f00', rect: bounds }], ...(hyperlink ? { hyperlink } : {}) };
+    expect(collectDocxElementContexts(layoutFor([button]), 0, createPaintResourceRegistry([]))[0])
+      .toMatchObject({ elementType: 'shape', ...(want ? { hyperlink: want } : {}) });
+  });
+
+  it.each([
     { rotationDeg: 90, widthPt: 120, heightPt: 360 },
     { rotationDeg: 45, widthPt: 160 * Math.SQRT2, heightPt: 260 * Math.SQRT2 },
   ])('reports a $rotationDeg-degree inline picture by its turned outline inside a transformed text box', ({ rotationDeg, widthPt, heightPt }) => {

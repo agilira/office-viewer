@@ -262,7 +262,8 @@ it('keeps a page break that REF synthesis copies from a framed header paragraph'
 });
 
 // The line height of a break comes from the nearest text run; a paragraph of
-// many consecutive breaks must lay out in linear time.
+// many consecutive breaks must lay out in linear time. A paragraph of more than
+// 2,500 is not opened.
 it('lays out a header paragraph of many consecutive breaks in linear time', () => {
   const header = (count: number) => `<w:p><w:r><w:t>H</w:t>${'<w:br/>'.repeat(count)}</w:r></w:p>`;
   const time = (count: number) => {
@@ -270,9 +271,9 @@ it('lays out a header paragraph of many consecutive breaks in linear time', () =
     layout({ body: para('A'), header: header(count) });
     return performance.now() - start;
   };
-  time(2000);
-  const small = Math.max(time(4000), 1);
-  const large = time(16000);
+  time(600);
+  const small = Math.max(time(600), 1);
+  const large = time(2400);
   // Quadrupling the breaks costs about 4x when linear and 16x when quadratic.
   expect(large / small).toBeLessThan(10);
 });

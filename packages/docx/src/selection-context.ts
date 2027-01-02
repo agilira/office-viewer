@@ -1,4 +1,5 @@
 import type {
+  HyperlinkTarget,
   TextSelectionContextOptions,
   ViewerCommentThreadContext,
 } from '@silurus/ooxml-core';
@@ -57,6 +58,8 @@ export interface DocxElementContext {
   readonly source: DocxSelectionSourceLocator;
   readonly text?: string;
   readonly mimeType?: string;
+  /** Where a click on a picture or a shape goes: an address or a bookmark of the document. */
+  readonly hyperlink?: HyperlinkTarget;
   readonly seriesCount?: number;
   readonly truncated: boolean;
   readonly truncationReasons: readonly ('text')[];

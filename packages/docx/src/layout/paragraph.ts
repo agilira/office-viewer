@@ -6194,6 +6194,7 @@ function drawingForShape(
     flowDomainId: options.flowDomainId, flowBounds: rect, inkBounds: shadowInkBounds(plan.status === 'planned' ? plan.before ?? [] : [], rect), advancePt: 0,
     ordinaryFlow: false,
     commands,
+    ...(shape.hyperlink === undefined ? {} : { hyperlink: shape.hyperlink }),
     ...(diagnostics.length === 0 ? {} : { diagnostics }),
     ...(!inline ? { anchorLayer: {
       occurrenceId: `public-shape:${options.id}:${runIndex}`,
@@ -7168,6 +7169,9 @@ function acquireAnchorOccurrence(
     || Object.values(effectiveResult.geometry.size).some((size) => size.source === 'relative'
       && (size.relativeFrom === 'insideMargin' || size.relativeFrom === 'outsideMargin'))
   );
+  // the parser gives a drawing's link to all of its pictures and shapes
+  const hyperlink = ordered.map(({ run }) => ('hyperlink' in run ? run.hyperlink : undefined))
+    .find((target) => target !== undefined);
   const drawing: DrawingLayout = {
     kind: 'drawing',
     id: `${options.id}:anchor-drawing:${occurrenceId}`,
@@ -7182,6 +7186,7 @@ function acquireAnchorOccurrence(
       transform: uprightTransform,
     } : {}),
     commands,
+    ...(hyperlink === undefined ? {} : { hyperlink }),
     ...(diagnostics.length === 0 ? {} : { diagnostics: Object.freeze(diagnostics) }),
     anchorLayer: {
       occurrenceId,

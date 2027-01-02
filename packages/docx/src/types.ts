@@ -970,6 +970,8 @@ export interface AnchorHostMetrics {
 }
 
 export interface ShapeRun {
+  /** Where a click on the shape goes, as ImageRun.hyperlink. */
+  hyperlink?: string;
   /** ECMA-376 §20.4.2.6 `wp:effectExtent` of an inline shape, [left, top,
    *  right, bottom] in pt: extent the line reserves around the shape. */
   inlineEffectExtent?: [number, number, number, number];
@@ -1571,6 +1573,9 @@ export interface DocxRunEffects {
 }
 
 export interface ImageRun {
+  /** Where a click on the picture goes: an address, or `#` and a bookmark's
+   * name (`a:hlinkClick`, ECMA-376 §21.1.2.3.5, or the `w:hyperlink` it is in). */
+  hyperlink?: string;
   /** ECMA-376 §20.4.2.6 `wp:effectExtent` of an inline picture, [left, top,
    *  right, bottom] in pt: extent the line reserves around the picture. */
   inlineEffectExtent?: [number, number, number, number];

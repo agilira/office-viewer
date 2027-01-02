@@ -526,7 +526,11 @@ export function paragraphInputRuns(
     const letterSpacingPx = (run.letterSpacing ?? 0) * PT_TO_EMU * scale;
     // [MS-ODRAWXML] a14:hlinkClr val="tx": the hyperlink keeps the text colour
     // its run inherits instead of the theme hlink colour.
-    const hyperlinkMasksFill = run.hyperlink && !run.hyperlinkUsesTextFill;
+    // A jump of the show (next, last, ...) has no target but its action, and
+    // looks as every link.
+    const jump = run.hyperlink ? undefined : run.hyperlinkAction;
+    const linked = run.hyperlink || jump?.startsWith('ppaction://hlinkshowjump');
+    const hyperlinkMasksFill = linked && !run.hyperlinkUsesTextFill;
     const gradientFill = !hyperlinkMasksFill && !run.noFill && run.glyphFill?.fillType === 'gradient'
       ? run.glyphFill : undefined;
     const fallbackStop = gradientFill?.stops[0];
@@ -542,7 +546,7 @@ export function paragraphInputRuns(
       patternFill: hyperlinkMasksFill ? undefined : run.patternFill,
       gradientFill,
       noFill: run.noFill,
-      underline: run.underline || run.hyperlink !== undefined,
+      underline: run.underline || run.hyperlink !== undefined || !!linked,
       underlineStyle: run.underlineStyle,
       underlineColor: run.underlineColor ? hexToRgba(run.underlineColor) : undefined,
       underlineFill: run.underlineFill,
@@ -558,7 +562,7 @@ export function paragraphInputRuns(
       reflection: run.reflection,
       outline: run.outline,
       highlight: run.highlight ? hexToRgba(run.highlight) : undefined,
-      hyperlink: classifyPptxHyperlink(run.hyperlink),
+      hyperlink: classifyPptxHyperlink(run.hyperlink, jump),
     };
     // rPr/ea and rPr/sym are presentation-only font slots. Split solely where
     // the selected font changes, leaving run seams and break policy to core.

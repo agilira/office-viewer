@@ -1484,6 +1484,7 @@ export interface DocxElementContext {
     readonly source: DocxSelectionSourceLocator;
     readonly text?: string;
     readonly mimeType?: string;
+    readonly hyperlink?: HyperlinkTarget;
     readonly seriesCount?: number;
     readonly truncated: boolean;
     readonly truncationReasons: readonly 'text'[];
@@ -1967,6 +1968,7 @@ export interface ImageResourceOptions {
     resolution?: 'native-if-fit' | 'display';
 }
 export interface ImageRun {
+    hyperlink?: string;
     inlineEffectExtent?: [
         number,
         number,
@@ -2692,6 +2694,7 @@ export type ShapeFill = {
     blipEffects?: BlipEffect[];
 };
 export interface ShapeRun {
+    hyperlink?: string;
     inlineEffectExtent?: [
         number,
         number,

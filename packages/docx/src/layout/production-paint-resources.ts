@@ -44,6 +44,7 @@ function imageCandidate(
     resourceKey,
     partPath,
     ...(run.svgImagePath === undefined ? {} : { svgImagePath: run.svgImagePath }),
+    ...(run.hyperlink === undefined ? {} : { hyperlink: run.hyperlink }),
     ...(run.srcRect == null ? {} : { srcRect: { ...run.srcRect } }),
     ...(run.rotation === undefined ? {} : { rotation: run.rotation }),
     ...(run.flipH === undefined ? {} : { flipH: run.flipH }),

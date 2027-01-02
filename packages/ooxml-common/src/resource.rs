@@ -135,6 +135,7 @@ pub enum HardResourceLimitKind {
     ThemeStyleReparseBytes,
     DocxStyleInheritanceDepth,
     DocxComplexFieldDepth,
+    DocxParagraphTabsAndBreaks,
 }
 
 impl HardResourceLimitKind {
@@ -248,6 +249,7 @@ impl HardResourceLimitKind {
             Self::ThemeStyleReparseBytes => ("parsing", "theme-style-reparse", "bytes", true),
             Self::DocxStyleInheritanceDepth => ("parsing", "style-inheritance", "depth", false),
             Self::DocxComplexFieldDepth => ("parsing", "complex-field", "depth", false),
+            Self::DocxParagraphTabsAndBreaks => ("parsing", "paragraph", "tabs-and-breaks", false),
         }
     }
 }

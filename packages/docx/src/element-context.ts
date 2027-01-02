@@ -12,6 +12,7 @@ import {
 } from './layout/text-index.js';
 import { layoutViewServices, paintResourceRegistryOf } from './layout/runtime-state.js';
 import { resourcePlacementOutline } from './layout/resource-outline.js';
+import type { HyperlinkTarget } from '@silurus/ooxml-core';
 import type {
   DeepReadonly,
   DrawingLayout,
@@ -236,6 +237,12 @@ function drawingType(drawing: DrawingLayout): DocxElementContext['elementType'] 
   return null;
 }
 
+function hyperlinkTarget(target: string): HyperlinkTarget {
+  return target.startsWith('#')
+    ? { kind: 'internal', ref: target.slice(1) }
+    : { kind: 'external', url: target };
+}
+
 function contextForElement(
   layout: Parameters<typeof elementGeometryForPage>[0],
   geometry: ElementGeometry,
@@ -253,6 +260,7 @@ function contextForElement(
   let text: string | undefined;
   let truncated = false;
   let mimeType: string | undefined;
+  let target = 'drawing' in geometry ? geometry.drawing.hyperlink : undefined;
   let seriesCount: number | undefined;
   if (elementType === 'chart') {
     const resourceKey = 'drawing' in geometry
@@ -272,6 +280,7 @@ function contextForElement(
     const descriptor: object = registry.resolve(resourceKey, 'image');
     if (!('mimeType' in descriptor)) throw new Error(`Unknown image paint resource: ${resourceKey}`);
     mimeType = (descriptor as { readonly mimeType: string }).mimeType;
+    target ??= (descriptor as { readonly hyperlink?: string }).hyperlink;
   } else {
     const bounded = boundedText(shapeTextParts(geometry as DrawingGeometry), maxTextCharacters);
     text = bounded.text;
@@ -289,6 +298,7 @@ function contextForElement(
     source: sourceLocator(authoredLocationsOfLayout(layout)?.locatePath(source) ?? source),
     ...(text === undefined ? {} : { text }),
     ...(mimeType === undefined ? {} : { mimeType }),
+    ...(target ? { hyperlink: hyperlinkTarget(target) } : {}),
     ...(seriesCount === undefined ? {} : { seriesCount }),
     truncated,
     truncationReasons: truncated ? ['text'] : [],

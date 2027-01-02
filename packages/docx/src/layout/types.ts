@@ -237,6 +237,8 @@ export interface DrawingLayout extends LayoutNodeBase {
   readonly transform?: Matrix2DData;
   readonly clip?: ClipPathData;
   readonly commands: readonly DrawingPaintCommand[];
+  /** Where a click on the whole drawing goes (ShapeRun.hyperlink). */
+  readonly hyperlink?: string;
   readonly anchorLayer?: Readonly<{
     occurrenceId: string;
     /** Stable identity from acquisition before occurrence-local re-keying. */
@@ -663,6 +665,8 @@ export type ImagePaintResourceDescriptor = Readonly<{
   mimeType: string;
   intrinsicSize: Readonly<{ widthPt: number; heightPt: number }>;
   svgImagePath?: string;
+  /** Where a click on the picture goes (ImageRun.hyperlink). */
+  hyperlink?: string;
   srcRect?: Readonly<{ l: number; t: number; r: number; b: number }>;
   rotation?: number;
   flipH?: boolean;

@@ -422,6 +422,7 @@ impl Store<'_> {
         let acquisition = acquisition(facts, occurrence_id.into(), placed);
         let [top, bottom, left, right] = crop;
         let image = ImageRun {
+            hyperlink: None,
             inline_object_font_facts: None,
             inline_position: None,
             inline_object_origin: None,

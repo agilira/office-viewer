@@ -47,8 +47,9 @@ it.each([false, true].flatMap((rtl) => [false, true].map((float) => ({ rtl, floa
   }, 120_000,
 );
 
-it('resolves parser-backed 32,000-tab RTL cells in linear work', () => {
-  const count = 32_000;
+// The parser opens no paragraph of more tabs.
+it('resolves parser-backed 2,500-tab RTL cells in linear work', () => {
+  const count = 2_500;
   expectLinearTabWork(count, () => checkLayout(tabDocument(count, true, false)));
 }, 120_000);
 

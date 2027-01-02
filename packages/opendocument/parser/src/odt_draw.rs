@@ -138,6 +138,7 @@ pub(super) fn inline_image(
         // An ODF frame carries no hosting-run raise (§17.3.2.24 is OOXML).
         inline_position: None,
         inline_object_origin: None,
+        hyperlink: None,
         inline_effect_extent: None,
         image_path: path,
         mime_type: mime_type.to_string(),

@@ -9911,6 +9911,7 @@ fn parse_paragraph_cond_at_depth_with_diagnostics(
         depth,
         diagnostics,
     );
+    bound_paragraph_tabs_and_breaks(&runs);
     omit_repeated_line_break_fonts(&mut runs);
     // Revision-free paragraphs are the common case. Keep the aligned sidecar
     // only when at least one run actually carries §17.13.5 provenance; an
@@ -10229,6 +10230,34 @@ struct FieldFrame {
 /// document also accumulate here. More open frames fail closed with a typed
 /// resource error instead of retaining unbounded field state.
 const MAX_OPEN_COMPLEX_FIELDS: usize = 256;
+
+/// Most tabs and breaks of a line, a column or a page in one paragraph. Each
+/// page the layout makes measures the rest of its paragraph anew, so the time
+/// grows with the square of them: 10,000 breaks (173 pages) take 19 s, this
+/// many 2 s. In 119 documents met in use the most was 17. More fail closed with
+/// a typed resource error.
+const MAX_PARAGRAPH_TABS_AND_BREAKS: usize = 2_500;
+
+/// Latches the typed resource error for a paragraph of too many of them; the
+/// operation fails at its boundary.
+fn bound_paragraph_tabs_and_breaks(runs: &[DocRun]) {
+    let count: usize = runs
+        .iter()
+        .map(|run| match run {
+            DocRun::Break { .. } => 1,
+            DocRun::Text(text) => text.text.matches('\t').count(),
+            _ => 0,
+        })
+        .sum();
+    if count > MAX_PARAGRAPH_TABS_AND_BREAKS {
+        let _ = ooxml_common::resource::observe_hard_limit(
+            ooxml_common::resource::HardResourceLimitKind::DocxParagraphTabsAndBreaks,
+            None,
+            MAX_PARAGRAPH_TABS_AND_BREAKS as u64,
+            count as u64,
+        );
+    }
+}
 
 /// The first whitespace-delimited token of a field instruction (§17.16.5.69
 /// TOC), matched ASCII case-insensitively against the accumulated text
@@ -13380,6 +13409,7 @@ fn parse_inline_drawing(
             diagnostics,
         );
         apply_inline_effect_extent(container, &mut container_runs);
+        apply_drawing_hyperlinks(container, rel_map, &mut container_runs);
         finish_container(&mut container_runs);
         runs.extend(container_runs);
     }
@@ -13570,9 +13600,73 @@ fn parse_inline_drawing_impl(
             style_map, num_map, container, media_map, chart_map, rel_map, theme, depth,
         );
         apply_inline_effect_extent(container, &mut container_runs);
+        apply_drawing_hyperlinks(container, rel_map, &mut container_runs);
         runs.extend(container_runs);
     }
     runs
+}
+
+/// Records where a click on the container's pictures and shapes goes: the
+/// `a:hlinkClick` of its `wp:docPr` (ECMA-376 §20.4.2.5), or else the
+/// `w:hyperlink` the drawing's run is in (§17.16.22). One alone in the container
+/// may say it in its own `pic:cNvPr` or `wps:cNvPr`.
+fn apply_drawing_hyperlinks(
+    container: roxmltree::Node,
+    rel_map: &HashMap<String, String>,
+    runs: &mut [DocRun],
+) {
+    let relationship = |node: &roxmltree::Node| {
+        let id = attr_ns(
+            node,
+            relationships::TRANSITIONAL,
+            relationships::STRICT,
+            "id",
+        )?;
+        rel_map.get(id).filter(|to| !to.is_empty()).cloned()
+    };
+    let clicked = |properties: roxmltree::Node| {
+        properties
+            .children()
+            .find(|n| n.is_element() && n.tag_name().name() == "hlinkClick")
+            .and_then(|click| relationship(&click))
+    };
+    let own = || {
+        let properties = container
+            .children()
+            .find(|n| n.is_element() && n.tag_name().name() == "docPr");
+        properties.and_then(clicked)
+    };
+    let alone = || {
+        let mut drawn = container
+            .descendants()
+            .filter(|n| n.is_element() && matches!(n.tag_name().name(), "nvPicPr" | "wsp"));
+        let first = drawn.next().filter(|_| drawn.next().is_none())?;
+        let properties = first
+            .children()
+            .find(|n| n.is_element() && n.tag_name().name() == "cNvPr");
+        properties.and_then(clicked)
+    };
+    let around = || {
+        let link = container
+            .ancestors()
+            .take_while(|n| !is_w_ns(n.tag_name().namespace()) || n.tag_name().name() != "p")
+            .find(|n| is_w_ns(n.tag_name().namespace()) && n.tag_name().name() == "hyperlink")?;
+        relationship(&link).or_else(|| attr_w(link, "anchor").map(|name| format!("#{name}")))
+    };
+    let drawn = |run: &DocRun| matches!(run, DocRun::Image(_) | DocRun::Shape(_));
+    if !runs.iter().any(drawn) {
+        return;
+    }
+    let Some(target) = own().or_else(alone).or_else(around) else {
+        return;
+    };
+    for run in runs {
+        match run {
+            DocRun::Image(image) => image.hyperlink = Some(target.clone()),
+            DocRun::Shape(shape) => shape.hyperlink = Some(target.clone()),
+            _ => {}
+        }
+    }
 }
 
 /// ECMA-376 §20.4.2.6: a `wp:inline` container's `wp:effectExtent` is extra
@@ -13926,6 +14020,7 @@ fn parse_drawing_container(
             }
         };
         return vec![DocRun::Image(Box::new(ImageRun {
+            hyperlink: None,
             inline_object_font_facts: None,
             inline_position: None,
             inline_object_origin: Some(InlineObjectOrigin::DrawingMl),
@@ -14193,6 +14288,7 @@ fn parse_drawing_container(
         }
     };
     vec![DocRun::Image(Box::new(ImageRun {
+        hyperlink: None,
         inline_object_font_facts: None,
         inline_position: None,
         inline_object_origin: None,
@@ -15364,6 +15460,7 @@ fn parse_group_pic(
         .and_then(|clr| clr.attribute("val").map(|v| v.to_uppercase()));
 
     Some(ImageRun {
+        hyperlink: None,
         inline_object_font_facts: None,
         inline_position: None,
         inline_object_origin: None,
@@ -19030,6 +19127,7 @@ fn vml_image_run(
         anchor.then(|| vml_word_anchor_acquisition(shape, definition, style, width_pt, height_pt));
 
     let mut picture = ImageRun {
+        hyperlink: None,
         inline_object_font_facts: None,
         inline_position: None,
         inline_object_origin: None,
@@ -24225,6 +24323,7 @@ mod tests {
     #[test]
     fn doc_run_wire_tags_match_ts_acquisition_discriminants() {
         let image = ImageRun {
+            hyperlink: None,
             inline_object_font_facts: None,
             inline_position: None,
             inline_object_origin: None,
@@ -28887,6 +28986,7 @@ mod svg_blip_tests {
     #[test]
     fn image_run_serializes_path_fields_not_data_url() {
         let run = ImageRun {
+            hyperlink: None,
             inline_object_font_facts: None,
             inline_position: None,
             inline_object_origin: None,
@@ -30154,6 +30254,103 @@ mod anchor_image_relative_from_tests {
                 _ => None,
             })
             .expect("expected one anchor image")
+    }
+
+    /// A picture goes where its `wp:docPr` says, or its own properties, or the
+    /// `w:hyperlink` around it; a bookmark is told by its `#`.
+    #[test]
+    fn picture_hyperlinks_are_read() {
+        let picture = |kind: &str, doc_pr: &str, own: &str| {
+            format!(
+                r#"<w:r><w:drawing><wp:{kind} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><wp:extent cx="304800" cy="304800"/><wp:docPr id="1" name="img">{doc_pr}</wp:docPr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="a">{own}</pic:cNvPr></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdPng"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:{kind}></w:drawing></w:r>"#
+            )
+        };
+        let click = r#"<a:hlinkClick r:id="rIdPng"/>"#;
+        let within = |run: &str| format!(r#"<w:hyperlink w:anchor="here">{run}</w:hyperlink>"#);
+        let png = Some("word/media/image1.png");
+        for (runs, want) in [
+            (picture("inline", click, ""), png),
+            (picture("anchor", click, ""), png),
+            (picture("inline", "", click), png),
+            (within(&picture("inline", "", "")), Some("#here")),
+            (within(&picture("inline", click, "")), png),
+            (
+                picture("inline", r#"<a:hlinkClick r:id="none"/>"#, ""),
+                None,
+            ),
+            (picture("inline", "", ""), None),
+        ] {
+            let doc = parse_from_bytes(&build_docx(&format!("<w:p>{runs}</w:p>"))).expect("parse");
+            let got = first_image(&doc).hyperlink.as_deref();
+            assert_eq!(
+                got.map(|to| to.trim_start_matches("word/")),
+                want.map(|to| to.trim_start_matches("word/")),
+                "{runs}"
+            );
+        }
+    }
+
+    #[test]
+    fn shape_hyperlinks_are_read() {
+        let click = r#"<a:hlinkClick r:id="rIdPng"/>"#;
+        let shape = |own: &str| {
+            format!(
+                r#"<wps:wsp><wps:cNvPr id="2" name="b">{own}</wps:cNvPr><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="304800" cy="304800"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:bodyPr/></wps:wsp>"#
+            )
+        };
+        let group = |inside: &str| {
+            format!(
+                r#"<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="304800" cy="304800"/><a:chOff x="0" y="0"/><a:chExt cx="304800" cy="304800"/></a:xfrm></wpg:grpSpPr>{inside}</wpg:wgp>"#
+            )
+        };
+        let run = |kind: &str, doc_pr: &str, what: &str, inside: &str| {
+            format!(
+                r#"<w:r><w:drawing><wp:{kind} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wp:extent cx="304800" cy="304800"/><wp:docPr id="1" name="s">{doc_pr}</wp:docPr><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/{what}">{inside}</a:graphicData></a:graphic></wp:{kind}></w:drawing></w:r>"#
+            )
+        };
+        let (one, many) = ("wordprocessingShape", "wordprocessingGroup");
+        let to = Some("media/image1.png");
+        for (runs, want) in [
+            (run("anchor", click, one, &shape("")), vec![to]),
+            (run("inline", click, one, &shape("")), vec![to]),
+            (run("inline", "", one, &shape(click)), vec![to]),
+            (
+                format!(
+                    r#"<w:hyperlink w:anchor="here">{}</w:hyperlink>"#,
+                    run("inline", "", one, &shape(""))
+                ),
+                vec![Some("#here")],
+            ),
+            (run("anchor", "", one, &shape("")), vec![None]),
+            (
+                run("anchor", click, many, &group(&shape("").repeat(2))),
+                vec![to, to],
+            ),
+            // one of a group's: where it is, is not known apart
+            (
+                run("anchor", "", many, &group(&(shape(click) + &shape("")))),
+                vec![None, None],
+            ),
+        ] {
+            let doc = parse_from_bytes(&build_docx(&format!("<w:p>{runs}</w:p>"))).expect("parse");
+            let BodyElement::Paragraph(paragraph) = &doc.body[0] else {
+                panic!("expected a paragraph")
+            };
+            let got: Vec<_> = paragraph
+                .runs
+                .iter()
+                .filter_map(|run| match run {
+                    DocRun::Shape(shape) => Some(
+                        shape
+                            .hyperlink
+                            .as_deref()
+                            .map(|to| to.trim_start_matches("word/")),
+                    ),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(got, want, "{runs}");
+        }
     }
 
     fn first_shape(doc: &Document) -> &ShapeRun {

@@ -480,6 +480,7 @@ pub(super) fn project(
                             budget.push(
                                 &mut paragraph.runs,
                                 DocRun::Image(Box::new(ImageRun {
+                                    hyperlink: None,
                                     inline_object_font_facts: None,
                                     inline_position: facts.position,
                                     // The line box of a DrawingML inline

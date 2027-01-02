@@ -2311,7 +2311,11 @@ fn resolve_run_properties(
     // This holds for a solidFill on the run itself (tx1, accent and sRGB
     // values alike) as for one a list style supplies: PowerPoint PDF exports
     // for Windows and Mac paint such links in the theme colour.
-    let color = if hyperlink.is_some() && !hyperlink_uses_text_fill {
+    // A jump of the show (next, last, ...) is such a link with no target.
+    let jumps = hyperlink_action
+        .as_deref()
+        .is_some_and(|action| action.starts_with("ppaction://hlinkshowjump"));
+    let color = if (hyperlink.is_some() || jumps) && !hyperlink_uses_text_fill {
         None
     } else {
         color

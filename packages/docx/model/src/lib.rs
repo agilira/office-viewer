@@ -2563,6 +2563,9 @@ pub enum InlineObjectOrigin {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ShapeRun {
+    /// Where a click on the shape goes, as [`ImageRun::hyperlink`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hyperlink: Option<String>,
     /// Effective WordprocessingML drawing-run font (§17.7.2, §17.3.2.26).
     /// Inline automatic leading uses this run, not the directly formatted
     /// paragraph mark; kept private until immutable acquisition projection.
@@ -4172,6 +4175,10 @@ pub use ooxml_common::blip::{BlipEffect, Duotone, SrcRect};
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ImageRun {
+    /// Where a click on the picture goes: an address, or `#` and a bookmark's
+    /// name (`a:hlinkClick`, ECMA-376 §21.1.2.3.5, or the `w:hyperlink` it is in).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hyperlink: Option<String>,
     /// Effective WordprocessingML drawing-run font (§17.7.2, §17.3.2.26).
     /// Inline automatic leading uses this run, not the directly formatted
     /// paragraph mark; kept private until immutable acquisition projection.

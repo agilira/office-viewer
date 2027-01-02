@@ -1929,6 +1929,22 @@ fn test_parse_run_hyperlink_replaces_the_run_solid_fill() {
     );
 }
 
+/// So do words that go on with the show, which have no target.
+#[test]
+fn test_parse_run_show_jump_replaces_the_run_solid_fill() {
+    let color = |action: &str| {
+        let xml = format!(
+            r#"<r xmlns="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><rPr><solidFill><srgbClr val="8064A2"/></solidFill><hlinkClick r:id="" action="{action}"/></rPr><t>Next</t></r>"#
+        );
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        parse_run(doc.root_element(), None, &HashMap::new(), &HashMap::new())
+            .unwrap()
+            .color
+    };
+    assert_eq!(color("ppaction://hlinkshowjump?jump=nextslide"), None);
+    assert_eq!(color("ppaction://noaction").as_deref(), Some("8064A2"));
+}
+
 /// A run without hlinkClick should have hyperlink = None.
 #[test]
 fn test_parse_run_without_hyperlink_is_none() {

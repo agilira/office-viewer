@@ -146,7 +146,11 @@ fn assert_hard_limit(error: &str, resource: &str, limit: u64) {
         serde_json::from_str(error.strip_prefix("OOXML_RESOURCE_LIMIT:").expect(error)).unwrap();
     let violation = &payload["details"]["violation"];
     assert_eq!(violation["resource"], resource, "{error}");
-    assert_eq!(violation["metric"], "depth");
+    let metric = match resource {
+        "paragraph" => "tabs-and-breaks",
+        _ => "depth",
+    };
+    assert_eq!(violation["metric"], metric);
     assert_eq!(violation["limit"], limit);
     assert_eq!(violation["observed"], limit + 1);
     assert_eq!(violation["configurable"], false);
@@ -204,6 +208,43 @@ fn open_complex_field_count_fails_closed_above_the_limit() {
     let error = parse_from_bytes_streamed_with_limits(&bytes, None, None, "field-depth-test")
         .expect_err("streamed document must reject too many open fields");
     assert_hard_limit(&error, "complex-field", MAX_OPEN_COMPLEX_FIELDS as u64);
+}
+
+/// A paragraph of more tabs and breaks than any a person writes blocks the
+/// layout for long: the file is refused, in the body and in a table alike, and
+/// the two are counted together.
+#[test]
+fn paragraph_tabs_and_breaks_fail_closed_above_the_limit() {
+    for (even, odd, wrap) in [
+        ("<w:tab/>", "<w:tab/>", false),
+        ("<w:br/>", "<w:br/>", false),
+        ("<w:cr/>", "<w:cr/>", false),
+        ("<w:tab/>", "<w:br/>", false),
+        ("<w:tab/>", "<w:tab/>", true),
+    ] {
+        let file = |count: usize| {
+            let marks: String = (0..count)
+                .map(|i| if i % 2 == 0 { even } else { odd })
+                .collect();
+            let text = format!("<w:p><w:r><w:t>x</w:t>{marks}</w:r></w:p>");
+            let body = if wrap {
+                format!("<w:tbl><w:tr><w:tc>{text}</w:tc></w:tr></w:tbl>")
+            } else {
+                format!("{text}{text}") // each paragraph has its own count
+            };
+            package(&body, &[])
+        };
+        parse_from_bytes(&file(MAX_PARAGRAPH_TABS_AND_BREAKS)).expect("marks at the limit parse");
+        let bytes = file(MAX_PARAGRAPH_TABS_AND_BREAKS + 1);
+        let error = parse_from_bytes(&bytes)
+            .err()
+            .expect("too many marks must reject");
+        assert_hard_limit(&error, "paragraph", MAX_PARAGRAPH_TABS_AND_BREAKS as u64);
+        let error = parse_from_bytes_streamed_with_limits(&bytes, None, None, "marks-test")
+            .err()
+            .expect("streamed document must reject too many marks");
+        assert_hard_limit(&error, "paragraph", MAX_PARAGRAPH_TABS_AND_BREAKS as u64);
+    }
 }
 
 #[test]
